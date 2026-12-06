@@ -29,7 +29,7 @@
   
 .home-lang-upper-left{display:flex;align-items:center;justify-content:flex-start;gap:8px;max-width:100%;flex-wrap:wrap;text-align:left;margin:0 0 8px}.home-lang-upper-left>div,.home-lang-upper-left>label:has(#languageSelect){display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:8px;max-width:100%;flex-wrap:wrap;width:auto;margin:0}.home-lang-upper-left #languageSelect{width:auto;min-height:44px;max-width:100%;box-sizing:border-box}.home-lang-upper-left #languageStatus{flex-basis:100%;margin:0}.home-lang-upper-left #languageStatus:empty{display:none}
 </style>
-<style>select{max-width:100%;min-height:44px;font-size:16px}h1{overflow-wrap:anywhere}button,a,.stat{overflow-wrap:anywhere}.ranking li{grid-template-columns:2.2em minmax(0,1fr) auto}.ranking li span{overflow-wrap:anywhere}.screen:not(#game){padding-block:12px}</style></head>
+<style>select{max-width:100%;min-height:44px;font-size:16px}h1{overflow-wrap:anywhere}button,a,.stat{overflow-wrap:anywhere}.ranking li{grid-template-columns:2.2em minmax(0,1fr) auto}.ranking li span{overflow-wrap:anywhere}.screen:not(#game){padding-block:12px}#resultImageActions{border-top:1px solid #d79860;text-align:left;padding:8px 0}#resultImageActions summary{min-height:44px;padding-block:10px;cursor:pointer}#resultImageSave[hidden]{display:none}</style></head>
 <body>
 <div class="app" id="app">
   <section class="screen active" id="home"><div class="card">
@@ -38,7 +38,7 @@
   <section class="screen" id="name"><div class="card"><h2 data-i18n="nameTitle">名前入力</h2><p data-i18n="nameHelp">名前はホームで変更できます。空欄でも遊べます。</p><div class="buttons"><button id="readyBtn" data-i18n="ready">準備OK</button><button class="secondary" data-goto="HOME" data-i18n="back">戻る</button></div></div></section>
   <section class="screen" id="ready"><div class="card"><h2 data-i18n="readyTitle">READY</h2><p class="lead" data-i18n="readyHint">左右ドラッグで塔を回転！正面のすき間に太陽を通し、3連続でファイアボール🔥を狙え。</p><div class="buttons"><button id="playBtn" data-i18n="play">スタート</button><button class="secondary" data-goto="HOME" data-i18n="changeName">名前を変える</button></div></div></section>
   <section class="game" id="game"><div class="hud"><div><span data-i18n="score">スコア</span><strong id="scoreText">0</strong></div><div><span data-i18n="floor">現在階層</span><strong id="floorText">1 / 40</strong></div><button class="danger" id="retireBtn" data-i18n="retire">リタイア</button></div><div class="canvas-wrap" id="canvasWrap"><canvas id="gameCanvas" aria-label="コロシャインのゲーム画面" data-i18n="canvasLabel" data-i18n-attr="aria-label"></canvas></div><div class="hint" data-i18n="hint">左右ドラッグで塔を回転。正面のすき間に通そう。3連続でファイアボール🔥、赤い帯は危険！</div></section>
-  <section class="screen" id="result"><div class="card"><h2 id="resultTitle">結果</h2><div class="result-grid"><div class="stat"><span data-i18n="reason">終了理由</span><br><strong id="resultReason">-</strong></div><div class="stat"><span data-i18n="reachedFloor">到達階</span><br><strong id="resultFloor">1</strong></div><div class="stat"><span data-i18n="score">スコア</span><br><strong id="resultScore">0</strong></div></div><div class="notice" id="resultComment">まずは10階を目指しましょう</div><div class="notice" id="rankingStatus" role="status" aria-live="polite">ランキング送信準備中...</div><div class="buttons"><button id="retryBtn" data-i18n="retry">もう一度遊ぶ</button><button class="secondary common-x-share" data-share="result" data-i18n="shareX">Xでシェア</button><a class="common-ranking-link" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=koroshine" data-i18n="ranking">ランキング</a><a class="button secondary" href="https://chameleonjp-lab.github.io/chameleonjp_lab/" target="_blank" rel="noopener" data-i18n="otherGames">その他のゲーム</a><button class="secondary" data-goto="HOME" data-i18n="home">ホームへ</button></div><button id="submissionRetryBtn" class="secondary" hidden data-i18n="retrySend">送信を再試行</button><h3 data-i18n="ranking">ランキング</h3><ol class="ranking" id="rankingList"></ol><button class="secondary" id="rankingRetryBtn" data-i18n="retryRanking">ランキングを再取得</button></div></section>
+  <section class="screen" id="result"><div class="card"><h2 id="resultTitle">結果</h2><div class="result-grid"><div class="stat"><span data-i18n="reason">終了理由</span><br><strong id="resultReason">-</strong></div><div class="stat"><span data-i18n="reachedFloor">到達階</span><br><strong id="resultFloor">1</strong></div><div class="stat"><span data-i18n="score">スコア</span><br><strong id="resultScore">0</strong></div></div><div class="notice" id="resultComment">まずは10階を目指しましょう</div><div class="notice" id="rankingStatus" role="status" aria-live="polite">ランキング送信準備中...</div><div class="buttons"><button id="retryBtn" data-i18n="retry">もう一度遊ぶ</button><button class="secondary common-x-share" data-share="result" data-i18n="shareX">Xでシェア</button><a class="common-ranking-link" href="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html?game=koroshine" data-i18n="ranking">ランキング</a><a class="button secondary" href="https://chameleonjp-lab.github.io/chameleonjp_lab/" target="_blank" rel="noopener" data-i18n="otherGames">その他のゲーム</a><button class="secondary" data-goto="HOME" data-i18n="home">ホームへ</button></div><details id="resultImageActions" hidden><summary></summary><p id="resultImageStatus" role="status"></p><div class="buttons"><a id="resultImageSave" class="button secondary" download="koroshine-result.png" hidden></a><a id="resultImageLink" class="button secondary" target="_blank" rel="noopener noreferrer"></a></div></details><button id="submissionRetryBtn" class="secondary" hidden data-i18n="retrySend">送信を再試行</button><h3 data-i18n="ranking">ランキング</h3><ol class="ranking" id="rankingList"></ol><button class="secondary" id="rankingRetryBtn" data-i18n="retryRanking">ランキングを再取得</button></div></section>
   <section class="screen" id="error"><div class="card"><h2 data-i18n="errorTitle">エラー</h2><p id="errorMessage" data-i18n="error">エラーが発生しました。</p><button data-goto="HOME" data-i18n="home">ホームへ</button></div></section>
 </div>
 <style>
@@ -295,6 +295,7 @@ window.KoroSound={resume,stop,play,setEnabled,setVolume,get enabled(){return ena
 
   // ---------- 状態遷移 ----------
   function setState(next){
+    if(next!==STATE.RESULT)clearShareImage();
     state=next;if(next!==STATE.PLAYING)sound.stop();
     Object.values(screens).forEach(s=>s.classList.remove('active'));
     gameEl.classList.remove('active');
@@ -615,12 +616,118 @@ window.KoroSound={resume,stop,play,setEnabled,setVolume,get enabled(){return ena
     $('resultReason').textContent=trText(game.finalReason)||(game.won?t('clear'):t('reasonEnd'));
     const reachedFloor=Math.min(game.floor,MAX_FLOOR);
     $('resultFloor').textContent=reachedFloor;$('resultScore').textContent=game.score;
-    $('resultComment').textContent=trText(resultComment(reachedFloor));setState(STATE.RESULT);
+    $('resultComment').textContent=trText(resultComment(reachedFloor));setState(STATE.RESULT);prepareShareImage();
   }
 
   // ---------- 名前・シェア ----------
   function startReady(){sound.resume();try{localStorage.setItem(RESULT_KEY,'')}catch(_){}const name=Array.from(playerNameInput.value.trim()).slice(0,10).join('');try{localStorage.setItem('koroshine:name',name)}catch(e){}game.playerName=name;game.play=scoreQueue.capture(name,RANKING_CONFIG.clientVersion);game.submissionStatus=name?'pending':'guest';setState(STATE.READY);sound.play('select')}
+  // Read the same localized text as the result screen. This has no access to
+  // the player name, ranking API, or game state transitions.
+  const shareImageActions=$('resultImageActions'),shareImageSave=$('resultImageSave'),shareImageLink=$('resultImageLink'),shareImageStatus=$('resultImageStatus');
+  const resultImageLabels={
+    ja:['画像を保存','Xの投稿画面を開く','保存した画像を投稿画面で添付してください。','画像を準備中です。','画像を作れませんでした。本文とURLは共有できます。'],
+    en:['Save image','Open X composer','Save the image and attach it to the post.','Preparing the image.','Could not create the image. Text and URL can still be shared.'],
+    es:['Guardar imagen','Abrir publicación en X','Guarda la imagen y adjúntala a la publicación.','Preparando la imagen.','No se pudo crear la imagen. Puedes compartir el texto y el enlace.'],
+    'pt-BR':['Salvar imagem','Abrir publicação no X','Salve a imagem e anexe-a à publicação.','Preparando a imagem.','Não foi possível criar a imagem. O texto e o link ainda podem ser compartilhados.'],
+    'zh-Hans':['保存图片','打开 X 发帖页面','请保存图片并添加到帖子。','正在准备图片。','无法生成图片，仍可分享文字和链接。'],
+    fr:['Enregistrer l’image','Ouvrir la publication sur X','Enregistrez l’image puis joignez-la à la publication.','Préparation de l’image.','Image indisponible. Le texte et le lien restent partageables.'],
+    de:['Bild speichern','X-Beitrag öffnen','Bild speichern und dort anhängen.','Bild wird vorbereitet.','Bild nicht verfügbar. Text und Link bleiben teilbar.'],
+    ko:['이미지 저장','X 게시 화면 열기','이미지를 저장한 뒤 게시물에 첨부하세요.','이미지 준비 중입니다.','이미지를 만들지 못했습니다. 텍스트와 링크는 공유할 수 있습니다.'],
+    ru:['Сохранить изображение','Открыть редактор X','Сохраните изображение и прикрепите его к записи.','Изображение готовится.','Изображение недоступно. Можно поделиться текстом и ссылкой.'],
+    it:['Salva immagine','Apri la pubblicazione su X','Salva l’immagine e allegala al post.','Preparazione dell’immagine.','Immagine non disponibile. Puoi condividere testo e link.'],
+    'zh-Hant':['儲存圖片','開啟 X 發文頁面','請儲存圖片並附加到貼文。','正在準備圖片。','無法產生圖片，仍可分享文字和連結。'],
+    id:['Simpan gambar','Buka kiriman X','Simpan gambar dan lampirkan ke kiriman.','Menyiapkan gambar.','Gambar gagal dibuat. Teks dan tautan masih bisa dibagikan.'],
+    tr:['Görseli kaydet','X gönderi ekranını aç','Görseli kaydedip gönderiye ekle.','Görsel hazırlanıyor.','Görsel hazırlanamadı. Metin ve bağlantı paylaşılabilir.'],
+    vi:['Lưu ảnh','Mở trình soạn X','Lưu ảnh rồi đính kèm vào bài đăng.','Đang chuẩn bị ảnh.','Không tạo được ảnh. Vẫn có thể chia sẻ văn bản và liên kết.'],
+    th:['บันทึกภาพ','เปิดหน้าโพสต์ X','บันทึกภาพแล้วแนบในโพสต์','กำลังเตรียมภาพ','ไม่สามารถสร้างภาพได้ แต่ยังแชร์ข้อความและลิงก์ได้']
+  };
+  let resultImageGeneration=0,resultImage=null,resultImageBusy=false,resultImageFailed=false;
+  function clearShareImage(){
+    resultImageGeneration++;
+    if(resultImage)URL.revokeObjectURL(resultImage.href);
+    resultImage=null;resultImageBusy=false;resultImageFailed=false;
+    shareImageActions.hidden=true;shareImageActions.open=false;shareImageSave.hidden=true;
+    shareImageSave.removeAttribute('href');shareImageLink.removeAttribute('href');
+  }
+  function drawShareImage(data){
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    if(!ctx)throw Error('2D canvas unavailable');
+    const width=900, maxText=716, blocks=[];
+    const font=(size,weight)=>weight+' '+size+'px system-ui,-apple-system,"Noto Sans CJK JP",sans-serif';
+    const seg=typeof Intl.Segmenter==='function'?new Intl.Segmenter(data.locale,{granularity:'grapheme'}):null;
+    let y=118;
+    function line(text,size,weight,ink,left=94,limit=maxText){
+      ctx.font=font(size,weight);
+      let part='';
+      const chars=seg?[...seg.segment(text)].map(g=>g.segment):Array.from(text);
+      function add(){if(part.trim())blocks.push({text:part.trimEnd(),size,weight,ink,left,y});y+=Math.ceil(size*1.4);}
+      for(const char of chars){
+        if(part&&ctx.measureText(part+char).width>limit){add();part=char.trimStart();}
+        else part+=char;
+      }
+      if(part)add();
+    }
+    line(data.name,52,850,'#3d2411',94,644);
+    line(data.title,30,750,'#893400');y+=25;
+    const cardTop=y-12;line(data.scoreLabel,28,700,'#82430d',115,650);
+    line(data.score,79,850,'#502000',115,650);const cardBottom=y+11;y+=45;
+    line(data.floorLabel+'  '+data.floor,39,750,'#412410');
+    line(data.reasonLabel+'  '+data.reason,32,650,'#69360d');
+    y+=20;line(data.comment,28,600,'#643b15');
+    canvas.width=width;canvas.height=y+86;
+    const sky=ctx.createLinearGradient(0,0,0,canvas.height);
+    sky.addColorStop(0,'#fff2c8');sky.addColorStop(1,'#ed974f');ctx.fillStyle=sky;ctx.fillRect(0,0,width,canvas.height);
+    function box(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+    box(40,42,820,canvas.height-84,34,'#fffdf5');
+    box(86,cardTop,728,cardBottom-cardTop,24,'#ffe9b8');
+    // The sun motif is drawn as vectors, independent of a remote asset or emoji font.
+    const sunX=766,sunY=143;
+    ctx.fillStyle='#f5bb36';ctx.beginPath();ctx.arc(sunX,sunY,22,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#d37d21';ctx.lineWidth=3;
+    for(let i=0;i<8;i++){const a=i*Math.PI/4;ctx.beginPath();ctx.moveTo(sunX+28*Math.cos(a),sunY+28*Math.sin(a));ctx.lineTo(sunX+34*Math.cos(a),sunY+34*Math.sin(a));ctx.stroke();}
+    for(const b of blocks){ctx.fillStyle=b.ink;ctx.font=font(b.size,b.weight);ctx.textBaseline='top';ctx.fillText(b.text,b.left,b.y);}
+    return canvas;
+  }
+  function prepareShareImage(){
+    clearShareImage();
+    const generation=resultImageGeneration,locale=window.KoroI18n.language;
+    const words=resultImageLabels[locale]??resultImageLabels.en;
+    const get=id=>$(id).textContent.trim();
+    const data={locale,name:t('gameTitle'),title:get('resultTitle'),reasonLabel:t('reason'),reason:get('resultReason'),
+      floorLabel:t('reachedFloor'),floor:get('resultFloor'),scoreLabel:t('score'),score:get('resultScore'),comment:get('resultComment')};
+    const text=[data.name,data.title,data.scoreLabel+': '+data.score,data.floorLabel+': '+data.floor,data.reason].join('\n')+'\n#コロシャイン #ゲーム制作';
+    shareImageActions.hidden=false;shareImageActions.querySelector('summary').textContent=t('shareX');
+    shareImageStatus.textContent=words[3];shareImageSave.textContent=words[0];shareImageLink.textContent=words[1];
+    shareImageLink.href='https://x.com/intent/post?'+new URLSearchParams({text:text+'\n'+PUBLIC_URL});
+    const failed=()=>{if(generation===resultImageGeneration){resultImageFailed=true;shareImageStatus.textContent=words[4];}};
+    const ready=()=>{
+      if(generation!==resultImageGeneration)return;
+      try{drawShareImage(data).toBlob(blob=>{
+        if(generation!==resultImageGeneration)return;
+        if(!blob){failed();return;}
+        try{
+          const file=typeof File==='function'?new File([blob],'koroshine-result.png',{type:'image/png'}):null;
+          resultImage={file,href:URL.createObjectURL(blob),text,generation};shareImageSave.href=resultImage.href;
+          shareImageSave.hidden=false;shareImageStatus.textContent=words[2];
+        }catch{failed();}
+      },'image/png');}catch{failed();}
+    };
+    if(document.fonts?.status==='loading')document.fonts.ready.then(ready,ready);else ready();
+  }
+  function shareResultFile(){
+    if(state!==STATE.RESULT||resultImageBusy)return;
+    const current=resultImage;
+    if(!current){shareImageActions.open=true;if(resultImageFailed)window.open(shareImageLink.href,'_blank','noopener,noreferrer');return;}
+    const payload={files:[current.file],text:current.text,url:PUBLIC_URL};
+    let compatible=false;try{compatible=!!current.file&&typeof navigator.share==='function'&&navigator.canShare?.({files:payload.files})===true&&navigator.canShare(payload)===true;}catch{}
+    if(!compatible){shareImageActions.open=true;shareImageSave.click();window.open(shareImageLink.href,'_blank','noopener,noreferrer');return;}
+    resultImageBusy=true;
+    const settle=error=>{if(current.generation!==resultImageGeneration)return;resultImageBusy=false;if(error&&error.name!=='AbortError')shareImageActions.open=true;};
+    try{Promise.resolve(navigator.share(payload)).then(()=>settle(),settle);}catch(error){settle(error);}
+  }
+
   function share(kind){
+    if(kind==='result'){shareResultFile();return;}
     const floor=Math.min(game.floor,MAX_FLOOR);
     const text=t(kind==='result'?'shareResult':'shareHome',{score:game.score,floor,url:PUBLIC_URL})+'\n#コロシャイン #ゲーム制作';
     window.openGameShareX(text);
