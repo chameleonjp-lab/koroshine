@@ -719,7 +719,7 @@ window.KoroSound={resume,stop,play,setEnabled,setVolume,get enabled(){return ena
     const current=resultImage;
     if(!current){shareImageActions.open=true;if(resultImageFailed)window.open(shareImageLink.href,'_blank','noopener,noreferrer');return;}
     const payload={files:[current.file],text:current.text,url:PUBLIC_URL};
-    let compatible=false;try{compatible=!!current.file&&typeof navigator.share==='function'&&navigator.canShare?.({files:payload.files})===true;}catch{}
+    let compatible=false;try{compatible=!!current.file&&typeof navigator.share==='function'&&navigator.canShare?.({files:payload.files})===true&&navigator.canShare(payload)===true;}catch{}
     if(!compatible){shareImageActions.open=true;shareImageSave.click();window.open(shareImageLink.href,'_blank','noopener,noreferrer');return;}
     resultImageBusy=true;
     const settle=error=>{if(current.generation!==resultImageGeneration)return;resultImageBusy=false;if(error&&error.name!=='AbortError')shareImageActions.open=true;};
