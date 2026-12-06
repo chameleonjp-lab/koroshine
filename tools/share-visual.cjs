@@ -19,7 +19,8 @@ async function visible(page,selector){
  if(!a.unclipped||!a.viewport){console.error('VISIBILITY_DIAGNOSTIC',JSON.stringify({selector,metrics:a}));fs.mkdirSync(path.join(root,'test-artifacts'),{recursive:true});await page.screenshot({path:path.join(root,'test-artifacts','visibility-failure.png'),fullPage:true});}
  assert.ok(a.w>=44&&a.h>=44,selector+' target');assert.ok(a.opacity>0);assert.ok(a.viewport,selector+' full rect inside viewport');assert.ok(a.unclipped,selector+' full rect inside overflow ancestors');assert.notEqual(a.pointer,'none');assert.equal(a.hit,true);
 }
-async function main(){const engine=process.env.BROWSER_ENGINE||'chromium';assert.ok(['chromium','webkit'].includes(engine));const browser=await engines[engine].launch({headless:true}),context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),page=await context.newPage();let scoreAttempts=0;const intents=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
+async function main(){const engine=process.env.BROWSER_ENGINE||'chromium';assert.ok(['chromium','webkit'].includes(engine));const browser=await engines[engine].launch({headless:true,...(engine==='chromium'&&process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}: {})}),context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'}),page=await context.newPage();let scoreAttempts=0;const intents=[],errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});});
 try{
  await context.routeWebSocket('**/*',socket=>socket.close());
  await context.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());if(u.origin===origin&&u.pathname==='/'&&['GET','HEAD'].includes(req.method()))return route.fulfill({contentType:'text/html; charset=utf-8',body:req.method()==='HEAD'?'':html});if(u.origin==='https://x.com'&&u.pathname==='/intent/post'&&req.method()==='GET'){intents.push(u.searchParams.get('text'));return route.fulfill({contentType:'text/html',body:'<title>Mock composer</title>'});}if(u.hostname.endsWith('.supabase.co')&&u.pathname.endsWith('/get_best_score_ranking')&&req.method()==='POST')return route.fulfill({json:[]});if(u.pathname.includes('submit')||u.pathname.includes('start')||u.pathname.includes('record_game_play'))scoreAttempts++;return route.abort();});
@@ -37,11 +38,26 @@ try{
    await page.evaluate(lang=>window.KoroI18n.setLanguage(lang),lang);
    const frozen=await page.evaluate(()=>({score:__shareTest.game.score,floor:__shareTest.game.floor,won:__shareTest.game.won,reason:__shareTest.game.finalReason,play:__shareTest.game.play}));
    for(const viewport of [{width:402,height:874},{width:874,height:402}]){
-    await page.setViewportSize(viewport);await visible(page,selector);await visible(page,`#${phase} .common-ranking-link`);
+    await page.setViewportSize(viewport);await visible(page,selector);await visible(page,`#${phase} a[href*="ranking.html"]`);
     const link=page.locator(selector);assert.equal(await link.textContent(),catalog.shareX);assert.deepEqual(await link.evaluate(e=>({bg:getComputedStyle(e).backgroundColor,fg:getComputedStyle(e).color})),{bg:'rgb(0, 0, 0)',fg:'rgb(255, 255, 255)'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-    const expected=await page.evaluate(result=>{const {game,t}=__shareTest;return t(result?'shareResult':'shareHome',{score:game.score,floor:Math.min(game.floor,40),url:'https://chameleonjp-lab.github.io/koroshine/'})+'\n#コロシャイン #ゲーム制作'},phase!=='home');
+    const expected=await page.evaluate(result=>{
+      const {game,t}=__shareTest,url='https://chameleonjp-lab.github.io/koroshine/';
+      if(!result)return t('shareHome',{score:game.score,floor:Math.min(game.floor,40),url})+'\n#コロシャイン #ゲーム制作';
+      const get=id=>document.getElementById(id).textContent.trim();
+      return [t('gameTitle'),get('resultTitle'),t('score')+': '+get('resultScore'),t('reachedFloor')+': '+get('resultFloor'),get('resultReason'),'#コロシャイン #ゲーム制作',url].join('\n');
+    },phase!=='home');
+    if(phase!=='home')await page.waitForFunction(()=>document.getElementById('resultImageSave').getAttribute('href')?.startsWith('blob:'));
+
     const before=intents.length,opened=context.waitForEvent('page');await link.tap();const popup=await opened;await popup.waitForURL('https://x.com/intent/post**');assert.equal(new URL(popup.url()).searchParams.get('text'),expected);assert.equal(intents.length,before+1);assert.equal(intents[before],expected);assert.ok(expected.includes(publicUrl));await popup.close();
-    await page.evaluate(()=>{window.__shareOpen=window.open;window.open=()=>null;});await link.tap();assert.equal(await page.locator('#commonShareFallback').isVisible(),true);assert.equal(await page.locator('#commonShareText').inputValue(),expected);await page.click('#commonShareClose');await page.evaluate(()=>{window.open=window.__shareOpen;delete window.__shareOpen});assert.equal(intents.length,before+1);assert.equal(await page.locator('#commonShareCopy').isVisible(),false);
+    await page.evaluate(()=>{window.__shareOpen=window.open;window.open=()=>null;});await link.tap();
+    if(phase==='home'){
+      assert.equal(await page.locator('#commonShareFallback').isVisible(),true);assert.equal(await page.locator('#commonShareText').inputValue(),expected);await page.click('#commonShareClose');
+    }else{
+      assert.equal(await page.locator('#resultImageActions').evaluate(n=>n.open),true);
+      assert.equal(new URL(await page.locator('#resultImageLink').getAttribute('href')).searchParams.get('text'),expected);
+      assert.equal(await page.locator('#resultImageSave').isVisible(),true);
+    }
+    await page.evaluate(()=>{window.open=window.__shareOpen;delete window.__shareOpen});assert.equal(intents.length,before+1);assert.equal(await page.locator('#commonShareCopy').isVisible(),false);
     assert.deepEqual(await page.evaluate(()=>({score:__shareTest.game.score,floor:__shareTest.game.floor,won:__shareTest.game.won,reason:__shareTest.game.finalReason,play:__shareTest.game.play})),frozen);assert.equal(scoreAttempts,0);
     fs.mkdirSync(path.join(root,'test-artifacts'),{recursive:true});await page.screenshot({path:path.join(root,'test-artifacts',`${engine}-${phase}-${lang}-${viewport.width}x${viewport.height}.png`),fullPage:true});
    }
