@@ -53,6 +53,8 @@ async function main() {
         return original.call(this, key, value);
       };
       window.calls = [];
+      window.countWarnings = [];
+      window.addEventListener('koroshine-count-warning', e => window.countWarnings.push(e.detail.code));
     }, { startTime });
     async function open(label) {
       const page = await context.newPage();
@@ -103,22 +105,31 @@ async function main() {
     assert.equal(attempts.length, 0);
     await first.close();
 
-    const second = await open('second');
-    await second.waitForFunction(() => typeof window.acknowledge === 'function');
-    assert.deepEqual(await second.evaluate(() => window.calls), [{
+    const expected = [{
       slug: 'koroshine',
       receipt: { id: row.id, mode: 'default', startedAt: startTime },
       method: 'durable',
-    }]);
+    }];
+    const second = await open('second');
+    await second.waitForFunction(() => typeof window.acknowledge === 'function');
+    assert.deepEqual(await second.evaluate(() => window.calls), expected);
     assert.deepEqual(await backup(second), [row], 'the source survives until durable ACK');
-    await second.evaluate(() => window.acknowledge(true));
-    await until(() => backup(second), rows => rows.length === 0);
-    await second.reload();
-    await second.locator('#startBtn').waitFor({ state: 'visible' });
-    await second.evaluate(() => window.dispatchEvent(new Event('online')));
-    await second.waitForLoadState('networkidle');
-    assert.deepEqual(await second.evaluate(() => window.calls), []);
-    assert.equal(attempts.length, 1);
+    await second.evaluate(() => window.acknowledge(false));
+    await second.waitForFunction(() => window.countWarnings.includes('start_handoff_deferred'));
+    assert.deepEqual(await backup(second), [row], 'a rejected ACK must not clear the source');
+    await second.close();
+
+    const third = await open('third');
+    await third.waitForFunction(() => typeof window.acknowledge === 'function');
+    assert.deepEqual(await third.evaluate(() => window.calls), expected);
+    await third.evaluate(() => window.acknowledge(true));
+    await until(() => backup(third), rows => rows.length === 0);
+    await third.reload();
+    await third.locator('#startBtn').waitFor({ state: 'visible' });
+    await third.evaluate(() => window.dispatchEvent(new Event('online')));
+    await third.waitForLoadState('networkidle');
+    assert.deepEqual(await third.evaluate(() => window.calls), []);
+    assert.equal(attempts.length, 2);
     assert.deepEqual(errors, []);
     console.log('READY=0; real guest PLAYING=1; IDB-only after reopen preserves UUID/JST day; durable ACK clears; no resend; production writes=0');
   } finally { await browser.close(); }
