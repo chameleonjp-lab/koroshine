@@ -914,6 +914,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
     if (!enabled) return {record() {}, flush() {}};
     const memory = new Map();
     const createdHere = new Set();
+    const unsavedPrimary = new Set();
     const backup = createPlayStartBackup(win);
     const backed = new Map();
     const putting = new Map();
@@ -943,7 +944,9 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
       try {
         const serialized = JSON.stringify(receipt);
         win.localStorage.setItem(keyPrefix + id, serialized);
-        return win.localStorage.getItem(keyPrefix + id) === serialized;
+        const saved = win.localStorage.getItem(keyPrefix + id) === serialized;
+        if (saved) unsavedPrimary.delete(id);
+        return saved;
       } catch { report("start_storage_write_failed"); }
       return false;
     }
@@ -1034,7 +1037,10 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
         const receipt = {startedAt:now(), legacyAttempted:false};
         createdHere.add(id);
         memory.set(id,receipt);
-        if(!persist(id,receipt))retainInBackup(id,receipt);
+        if(!persist(id,receipt)){
+          unsavedPrimary.add(id);
+          retainInBackup(id,receipt);
+        }
       }
       void flush();
     }
@@ -1125,7 +1131,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
                 }
                 remember(id,latest);
               }else if(snapshot===null&&!createdHere.has(id)&&!backed.has(id)){
-                memory.delete(id);return;
+                memory.delete(id);unsavedPrimary.delete(id);return;
               }
             }catch{conflicts.add(id);report("invalid_start_retained");return;}
             if(backed.has(id)){
@@ -1136,7 +1142,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
               if(current===undefined){
                 backed.delete(id);
                 if(typeof snapshot!=="string"){
-                  memory.delete(id);
+                  memory.delete(id);unsavedPrimary.delete(id);
                   createdHere.delete(id);
                   return;
                 }
@@ -1174,7 +1180,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
               try {await backup.removeIfEqual(id,raw);backed.delete(id);}
               catch {report("start_backup_cleanup_failed");}
             }
-            memory.delete(id);
+            memory.delete(id);unsavedPrimary.delete(id);
             createdHere.delete(id);
           };
           try {
@@ -1208,7 +1214,22 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
     }
     win.addEventListener("online", flush);
     win.addEventListener("pageshow", flush);
-    win.addEventListener("pagehide", flush);
+    win.addEventListener("pagehide", () => {
+      // A just-recovered synchronous store can outlive a closing offline page.
+      // Never recreate a receipt that was already saved or handed off.
+      for(const id of unsavedPrimary){
+        const receipt=memory.get(id);
+        if(!receipt){unsavedPrimary.delete(id);continue;}
+        if(backed.has(id)||conflicts.has(id))continue;
+        try {
+          const raw=win.localStorage.getItem(keyPrefix+id);
+          if(raw===null)persist(id,receipt);
+          else if(readReceipt(raw)?.startedAt===receipt.startedAt)unsavedPrimary.delete(id);
+          else {conflicts.add(id);report("start_backup_identity_conflict");}
+        } catch { report("start_storage_read_failed"); }
+      }
+      void flush();
+    });
     win.document?.addEventListener("visibilitychange",()=>{if(win.document.visibilityState==="visible")void flush();});
     void flush();
     return {record, flush};
