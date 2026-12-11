@@ -23,12 +23,19 @@ async function main(){
    const createFixture=(() => {${body}
      return createPlayStartHandoff;
    })();
-   window.calls=[];window.confirmed=[];window.loads=0;window.events={timers:0};
+   window.calls=[];window.confirmed=[];window.loads=0;window.events={timers:0};window.backupRetryCallbacks=[];
    window.handoff=createFixture({
     get localStorage(){if(window.denied)throw new DOMException('fixture denies storage','SecurityError');return window.localStorage;},
-    indexedDB,crypto,navigator:{locks:window.navigator.locks,get onLine(){return !window.offline;}},document,
+    indexedDB:{open(...args){
+      if(args[0]===${JSON.stringify(dbName)}&&window.failBackupScan>0)throw new DOMException("fixture temporarily blocks a backup read","InvalidStateError");
+      return indexedDB.open(...args);
+    }},crypto,navigator:{locks:window.navigator.locks,get onLine(){return !window.offline;}},document,
     addEventListener:window.addEventListener.bind(window),dispatchEvent:window.dispatchEvent.bind(window),
-    clearTimeout(){},setTimeout(){window.events.timers++;return 1;},
+    clearTimeout(){},setTimeout(fn,ms){
+      window.events.timers++;
+      if(window.captureReadTimers)window.backupRetryCallbacks.push({fn,ms});
+      return 1;
+    },
    },{enabled:true,now:()=>window.clock,
       load:async()=>{
        window.loads++;
@@ -70,12 +77,100 @@ async function main(){
    window.modern=p.has('modern');
    window.flaky=p.has('flaky');
    window.pauseImport=p.has('pauseImport');
+   window.captureReadTimers=p.has('failBackupScan');
+   window.failBackupScan=window.captureReadTimers?1:0;
    window.clock=begin+(p.has('later')?120000:0);
   },{begin});
   async function open(query,settle=true){const page=await context.newPage();await page.goto(origin+'/fixture?'+query);await page.waitForFunction(()=>window.handoff);if(settle)await page.evaluate(()=>window.handoff.flush());return page;}
   const empty=await open('denied');
   assert.deepEqual(await empty.evaluate(()=>({calls,loads})),{calls:[],loads:0});
   await empty.close();
+
+  const readId='93f1e99b-1546-4a6f-8870-001123456797';
+  const beforeRead=await open('denied&offline');
+  await beforeRead.evaluate(async id=>{handoff.record(id);await handoff.flush();},readId);
+  await beforeRead.close();
+  const readRetry=await open('denied&modern&failBackupScan',false);
+  await readRetry.waitForFunction(()=>window.backupRetryCallbacks.length===1);
+  assert.deepEqual(await readRetry.evaluate(()=>({loads,calls,delays:backupRetryCallbacks.map(t=>t.ms)})),
+    {loads:0,calls:[],delays:[15_000]});
+  await readRetry.evaluate(()=>{const timer=backupRetryCallbacks.shift();window.clock+=timer.ms;window.failBackupScan=0;void timer.fn();});
+  await readRetry.waitForFunction(()=>typeof window.finishSharedSave==='function');
+  await readRetry.evaluate(async()=>{finishSharedSave(true);await handoff.flush();});
+  assert.deepEqual(await readRetry.evaluate(()=>confirmed),
+    [{slug:'koroshine',options:{id:readId,mode:'default',startedAt:begin}}]);
+  await readRetry.close();
+
+  const offlineId='93f1e99b-1546-4a6f-8870-001123456794';
+  const beforeOffline=await open('denied&offline');
+  await beforeOffline.evaluate(async id=>{handoff.record(id);await handoff.flush();},offlineId);
+  await beforeOffline.close();
+  const switching=await open('denied&modern&failBackupScan',false);
+  await switching.waitForFunction(()=>window.backupRetryCallbacks.length===1);
+  await switching.evaluate(async()=>{
+    window.offline=true;
+    const timer=backupRetryCallbacks.shift();
+    window.clock+=timer.ms;
+    window.failBackupScan=0;
+    void timer.fn();
+    await handoff.flush();
+  });
+  assert.deepEqual(await switching.evaluate(()=>({loads,calls,delays:backupRetryCallbacks.map(t=>t.ms)})),
+    {loads:0,calls:[],delays:[]},'a successful local read is not permission to send while offline');
+  await switching.evaluate(()=>{window.offline=false;window.dispatchEvent(new Event('online'));});
+  await switching.waitForFunction(()=>typeof window.finishSharedSave==='function');
+  await switching.evaluate(async()=>{finishSharedSave(true);await handoff.flush();});
+  assert.deepEqual(await switching.evaluate(()=>confirmed),
+    [{slug:'koroshine',options:{id:offlineId,mode:'default',startedAt:begin}}]);
+  await switching.close();
+
+  const limitId='93f1e99b-1546-4a6f-8870-001123456798';
+  const beforeLimit=await open('denied&offline');
+  await beforeLimit.evaluate(async id=>{handoff.record(id);await handoff.flush();},limitId);
+  await beforeLimit.close();
+  const exhausted=await open('denied&modern&failBackupScan',false);
+  for(const ms of [15_000,30_000,60_000]){
+    await exhausted.waitForFunction(()=>window.backupRetryCallbacks.length===1);
+    assert.deepEqual(await exhausted.evaluate(()=>backupRetryCallbacks.map(t=>t.ms)),[ms]);
+    await exhausted.evaluate(async()=>{
+      const timer=backupRetryCallbacks.shift();window.clock+=timer.ms;void timer.fn();
+      await handoff.flush(); // join the IndexedDB attempt before checking the next delay
+    });
+  }
+  assert.deepEqual(await exhausted.evaluate(()=>({loads,calls,delays:backupRetryCallbacks.map(t=>t.ms)})),
+    {loads:0,calls:[],delays:[]});
+  await exhausted.close();
+  const laterRead=await open('denied&modern',false);
+  await laterRead.waitForFunction(()=>typeof window.finishSharedSave==='function');
+  await laterRead.evaluate(async()=>{finishSharedSave(true);await handoff.flush();});
+  assert.deepEqual(await laterRead.evaluate(()=>confirmed),
+    [{slug:'koroshine',options:{id:limitId,mode:'default',startedAt:begin}}]);
+  await laterRead.close();
+
+  const ambiguousId='93f1e99b-1546-4a6f-8870-001123456799';
+  const localKey='koroshine:play-start-handoff:v1:'+ambiguousId;
+  const sourceAmbiguous=await open('denied&offline');
+  await sourceAmbiguous.evaluate(async ({id,key,begin})=>{
+    handoff.record(id);await handoff.flush();
+    localStorage.setItem(key,JSON.stringify({startedAt:begin+2000,legacyAttempted:false}));
+  },{id:ambiguousId,key:localKey,begin});
+  const ambiguous=await open('failBackupScan');
+  assert.deepEqual(await ambiguous.evaluate(()=>({loads,calls,delays:backupRetryCallbacks.map(t=>t.ms)})),
+    {loads:0,calls:[],delays:[15_000]},'do not offer the local copy when the backup is unreadable');
+  await ambiguous.evaluate(()=>{const timer=backupRetryCallbacks.shift();window.clock+=timer.ms;window.failBackupScan=0;void timer.fn();});
+  await ambiguous.evaluate(()=>handoff.flush());
+  assert.deepEqual(await ambiguous.evaluate(()=>calls),[],'both copies conflict even after read recovery');
+  assert.equal(await ambiguous.evaluate(key=>JSON.parse(localStorage.getItem(key)).startedAt,localKey),begin+2000);
+  // Remove the conflicting value only in this isolated browser fixture; the
+  // separate real receipt must still be available after reopening.
+  await sourceAmbiguous.evaluate(key=>localStorage.removeItem(key),localKey);
+  await sourceAmbiguous.close();await ambiguous.close();
+  const preserved=await open('denied&modern',false);
+  await preserved.waitForFunction(()=>typeof window.finishSharedSave==='function');
+  await preserved.evaluate(async()=>{finishSharedSave(true);await handoff.flush();});
+  assert.deepEqual(await preserved.evaluate(()=>confirmed),
+    [{slug:'koroshine',options:{id:ambiguousId,mode:'default',startedAt:begin}}]);
+  await preserved.close();
 
   const first=await open('denied&offline');
   await first.evaluate(async id=>{handoff.record(id);await handoff.flush();},id);
