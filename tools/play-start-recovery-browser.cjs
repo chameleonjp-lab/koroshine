@@ -131,7 +131,7 @@ async function main(){
   await modern.close();
   // Tab B has already read the backup, but A commits before B acquires
   // the per-ID lock. The old cached receipt must not be transferred again.
-  const raceId='93f1e99b-1546-4a6f-8870-001123456792';
+  const raceId='93f1e99b-1546-4a6f-8870-001123456795';
   const seedRace=await open('denied&offline');
   await seedRace.evaluate(async id=>{handoff.record(id);await handoff.flush();},raceId);
   await seedRace.close();
@@ -146,6 +146,37 @@ async function main(){
   assert.deepEqual(await stale.evaluate(()=>calls),[],'stale tab must not submit the receipt after a different tab commits it');
   await owner.close();
   await stale.close();
+  // A different value under the same key cannot be assumed to be the
+  // previously read start. Retain it untouched and let a fresh tab read it.
+  const conflictId='93f1e99b-1546-4a6f-8870-001123456796';
+  const seedConflict=await open('denied&offline');
+  await seedConflict.evaluate(async id=>{handoff.record(id);await handoff.flush();},conflictId);
+  const conflicted=await open('denied&later&modern&pauseImport',false);
+  await conflicted.waitForFunction(()=>typeof window.resumeImport==='function');
+  const updated={startedAt:begin+1000,legacyAttempted:false};
+  await seedConflict.evaluate(async ({name,id,value})=>{
+    const req=indexedDB.open(name);
+    const db=await new Promise((r,j)=>{req.onsuccess=()=>r(req.result);req.onerror=()=>j(req.error);});
+    try {
+      await new Promise((r,j)=>{
+        const tx=db.transaction('receipts','readwrite');
+        tx.oncomplete=r;tx.onabort=()=>j(tx.error);
+        tx.objectStore('receipts').put(JSON.stringify(value),id);
+      });
+    } finally {db.close();}
+  },{name:dbName,id:conflictId,value:updated});
+  await conflicted.evaluate(async()=>{window.resumeImport();await handoff.flush();});
+  assert.deepEqual(await conflicted.evaluate(()=>calls),[],'a changed on-disk identity must not use a stale snapshot');
+  assert.deepEqual((await stored(seedConflict)).map(JSON.parse),[updated]);
+  await conflicted.close();
+  await seedConflict.close();
+  const fresh=await open('denied&later&modern',false);
+  await fresh.waitForFunction(()=>typeof window.finishSharedSave==='function');
+  await fresh.evaluate(async()=>{window.finishSharedSave(true);await handoff.flush();});
+  assert.deepEqual(await fresh.evaluate(()=>confirmed),[{slug:'koroshine',options:{id:conflictId,mode:'default',startedAt:begin+1000}}]);
+  assert.deepEqual(await stored(fresh),[]);
+  await fresh.close();
+  console.log('PASS '+(engine===webkit?'WebKit':'Chromium')+': stale-tab commit not reissued; changed receipt kept and handed off by a fresh tab.');
   const flakyId='93f1e99b-1546-4a6f-8870-001123456791';
   const seeded=await open('denied&offline');
   await seeded.evaluate(async id=>{handoff.record(id);await handoff.flush();},flakyId);
