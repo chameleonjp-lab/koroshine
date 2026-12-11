@@ -23,7 +23,7 @@ async function main(){
    const createFixture=(() => {${body}
      return createPlayStartHandoff;
    })();
-   window.calls=[];window.confirmed=[];window.loads=0;window.events={timers:0};window.backupRetryCallbacks=[];
+   window.calls=[];window.confirmed=[];window.loads=0;window.events={timers:0,timerDelays:[]};window.backupRetryCallbacks=[];
    window.handoff=createFixture({
     get localStorage(){if(window.denied)throw new DOMException('fixture denies storage','SecurityError');return window.localStorage;},
     get indexedDB(){if(window.denyBackupFactory)throw new DOMException('fixture denies backup','SecurityError');return {open(...args){
@@ -33,6 +33,7 @@ async function main(){
     addEventListener:window.addEventListener.bind(window),dispatchEvent:window.dispatchEvent.bind(window),
     clearTimeout(){},setTimeout(fn,ms){
       window.events.timers++;
+      window.events.timerDelays.push(ms);
       if(window.captureReadTimers)window.backupRetryCallbacks.push({fn,ms});
       return 1;
     },
@@ -249,9 +250,13 @@ async function main(){
   await modern.waitForFunction(()=>typeof window.finishSharedSave==='function');
   assert.equal((await stored(modern)).length,1,'the sender must preserve its copy while the shared write is pending');
   const modernReceipt={slug:'koroshine',options:{id:modernId,mode:'default',startedAt:begin}};
+  const timerBaseline=await modern.evaluate(()=>events.timerDelays.length);
   await modern.evaluate(async()=>{window.finishSharedSave(false);await handoff.flush();});
   assert.equal((await stored(modern)).length,1,'a shared write failure does not acknowledge or remove the original');
-  assert.ok(await modern.evaluate(()=>events.timers>0),'a known durable API should arm a bounded retry even with localStorage denied');
+  // The current task may request a follow-up that still awaits an IndexedDB
+  // scan after its promise settles. Observe the retry signal, not task order.
+  await modern.waitForFunction(start=>events.timerDelays.slice(start).includes(30_000),timerBaseline,{timeout:5000});
+  assert.equal(await modern.evaluate(()=>calls.length),1,'arming the timer must not duplicate the request before its deadline');
   await modern.evaluate(()=>{window.clock+=61_000;void handoff.flush();});
   await modern.waitForFunction(()=>calls.length===2);
   await modern.evaluate(async()=>{window.finishSharedSave(true);await handoff.flush();});
