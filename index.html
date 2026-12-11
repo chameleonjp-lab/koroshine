@@ -1131,7 +1131,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
                 }
                 remember(id,latest);
               }else if(snapshot===null&&!createdHere.has(id)&&!backed.has(id)){
-                memory.delete(id);return;
+                memory.delete(id);unsavedPrimary.delete(id);return;
               }
             }catch{conflicts.add(id);report("invalid_start_retained");return;}
             if(backed.has(id)){
@@ -1142,7 +1142,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
               if(current===undefined){
                 backed.delete(id);
                 if(typeof snapshot!=="string"){
-                  memory.delete(id);
+                  memory.delete(id);unsavedPrimary.delete(id);
                   createdHere.delete(id);
                   return;
                 }
@@ -1180,7 +1180,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
               try {await backup.removeIfEqual(id,raw);backed.delete(id);}
               catch {report("start_backup_cleanup_failed");}
             }
-            memory.delete(id);
+            memory.delete(id);unsavedPrimary.delete(id);
             createdHere.delete(id);
           };
           try {

@@ -105,6 +105,21 @@ async function main(){
   assert.equal(await fromClose.evaluate(k=>localStorage.getItem(k),closeKey),null);
   await fromClose.close();
 
+  const alternate='93f1e99b-1546-4a6f-8870-001123456792';
+  const alternateKey='koroshine:play-start-handoff:v1:'+alternate;
+  const secondOriginal=JSON.stringify({startedAt:begin-111,legacyAttempted:true});
+  const clash=await open('denied&offline&denyBackupFactory');
+  const unchanged=await clash.evaluate(({alternate,alternateKey,secondOriginal})=>{
+   handoff.record(alternate);window.denied=false;localStorage.setItem(alternateKey,secondOriginal);
+   dispatchEvent(new Event('pagehide'));
+   const after=localStorage.getItem(alternateKey);
+   localStorage.removeItem(alternateKey); // the other tab has claimed its copy
+   dispatchEvent(new Event('pagehide'));
+   return {after,revived:localStorage.getItem(alternateKey),calls};
+  },{alternate,alternateKey,secondOriginal});
+  assert.deepEqual(unchanged,{after:secondOriginal,revived:null,calls:[]});
+  await clash.close();
+
   const readId='93f1e99b-1546-4a6f-8870-001123456797';
   const beforeRead=await open('denied&offline');
   await beforeRead.evaluate(async id=>{handoff.record(id);await handoff.flush();},readId);
