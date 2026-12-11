@@ -10,7 +10,7 @@ const root=resolve(__dirname,'..');
 const dbName='chameleonjp-lab:pre-client-start-backup:v1:koroshine';
 async function main(){
  const engine=process.env.BROWSER_ENGINE==='webkit'?webkit:chromium;
- const browser=await (engine===webkit?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}));
+ const browser=await (engine===webkit?webkit.launch({executablePath:process.env.WEBKIT_PATH}):chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}));
  const context=await browser.newContext({serviceWorkers:'block'});
  const unexpected=[];
  try{
@@ -26,10 +26,10 @@ async function main(){
    window.calls=[];window.confirmed=[];window.loads=0;window.events={timers:0};window.backupRetryCallbacks=[];
    window.handoff=createFixture({
     get localStorage(){if(window.denied)throw new DOMException('fixture denies storage','SecurityError');return window.localStorage;},
-    indexedDB:{open(...args){
+    get indexedDB(){if(window.denyBackupFactory)throw new DOMException('fixture denies backup','SecurityError');return {open(...args){
       if(args[0]===${JSON.stringify(dbName)}&&window.failBackupScan>0)throw new DOMException("fixture temporarily blocks a backup read","InvalidStateError");
       return indexedDB.open(...args);
-    }},crypto,navigator:{locks:window.navigator.locks,get onLine(){return !window.offline;}},document,
+    }};},crypto,navigator:{locks:window.navigator.locks,get onLine(){return !window.offline;}},document,
     addEventListener:window.addEventListener.bind(window),dispatchEvent:window.dispatchEvent.bind(window),
     clearTimeout(){},setTimeout(fn,ms){
       window.events.timers++;
@@ -72,6 +72,7 @@ async function main(){
   await context.addInitScript(({begin})=>{
    const p=new URLSearchParams(location.search);
    window.denied=p.has('denied');
+   window.denyBackupFactory=p.has('denyBackupFactory');
    window.offline=p.has('offline');
    window.acknowledge=!p.has('later');
    window.modern=p.has('modern');
@@ -85,6 +86,24 @@ async function main(){
   const empty=await open('denied');
   assert.deepEqual(await empty.evaluate(()=>({calls,loads})),{calls:[],loads:0});
   await empty.close();
+
+  // Only the primary store becomes writable at the last lifecycle signal.
+  const closeId='93f1e99b-1546-4a6f-8870-001123456793';
+  const closeKey='koroshine:play-start-handoff:v1:'+closeId;
+  const closing=await open('denied&offline&denyBackupFactory');
+  const closingState=await closing.evaluate(({closeId,closeKey})=>{
+   handoff.record(closeId);
+   const before=localStorage.getItem(closeKey);
+   window.denied=false;window.dispatchEvent(new Event('pagehide'));window.dispatchEvent(new Event('pagehide'));
+   return {before,after:localStorage.getItem(closeKey),calls,loads};
+  },{closeId,closeKey});
+  assert.deepEqual(closingState,{before:null,after:JSON.stringify({startedAt:begin,legacyAttempted:false}),calls:[],loads:0});
+  await closing.close();
+  const fromClose=await open('later');
+  await fromClose.evaluate(async()=>{window.acknowledge=true;window.clock+=120000;await handoff.flush();});
+  assert.deepEqual(await fromClose.evaluate(()=>confirmed),[{slug:'koroshine',options:{id:closeId,mode:'default',startedAt:begin}}]);
+  assert.equal(await fromClose.evaluate(k=>localStorage.getItem(k),closeKey),null);
+  await fromClose.close();
 
   const readId='93f1e99b-1546-4a6f-8870-001123456797';
   const beforeRead=await open('denied&offline');
