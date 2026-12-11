@@ -773,8 +773,8 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
   }});
   const slug = "koroshine";
   const keyPrefix = "koroshine:play-start-handoff:v1:";
-  const sharedURL = "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js";
-  const official = "https://chameleonjp-lab.github.io/koroshine/";
+  const sharedURL = (globalThis.location?.origin === "https://chameleonjp.com" ? "https://chameleonjp.com/chameleonjp_lab/play-start.js" : "https://chameleonjp-lab.github.io/chameleonjp_lab/play-start.js");
+  const officialPath = "/koroshine/";
   const pattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
   const {createPlayStartBackup,hasPendingPlayStartJournal}=(()=>{
@@ -907,7 +907,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
 
   function createPlayStartHandoff(win, {
     enabled = typeof win?.location?.pathname === "string" &&
-      win.location.origin + win.location.pathname.replace(/index\.html$/, "") === official,
+      (win.location.origin === "https://chameleonjp-lab.github.io" || win.location.origin === "https://chameleonjp.com") && win.location.pathname.replace(/index\.html$/, "") === officialPath,
     now = Date.now,
     load = attempt => import(/* @vite-ignore */ sharedURL + "?handoff=koroshine-v1-" + attempt),
   } = {}) {
@@ -1227,7 +1227,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
     $('readyBtn').onclick=startReady;
     playerNameInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();startReady()}});
     const playStarts=createPlayStartHandoff(window,{enabled:!DEBUG_MODE&&
-      location.origin+location.pathname.replace(/index\.html$/,"")===PUBLIC_URL});
+      (location.origin === "https://chameleonjp-lab.github.io" || location.origin === "https://chameleonjp.com") && location.pathname.replace(/index\.html$/,"")===new URL(PUBLIC_URL).pathname});
     $('playBtn').onclick=()=>{
       if(state!==STATE.READY)return;
       sound.resume();sound.play('start');
@@ -1259,6 +1259,13 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
   try{try{playerNameInput.value=(localStorage.getItem('koroshine:name')||'')}catch(_){}wire();resize();restoreResultSnapshot();$('pendingRetryHome').hidden=scoreQueue.list().length===0;void scoreQueue.drain();}
   catch(e){$('errorMessage').textContent=t('error');setState(STATE.ERROR)}
 })();
+</script>
+<script>
+if (globalThis.location?.origin === "https://chameleonjp.com") {
+  for (const link of document.querySelectorAll('a[href^="https://chameleonjp-lab.github.io/chameleonjp_lab/ranking.html"]')) {
+    link.href = location.origin + link.pathname + link.search + link.hash;
+  }
+}
 </script>
 </body>
 </html>
