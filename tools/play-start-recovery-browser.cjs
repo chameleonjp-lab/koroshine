@@ -32,6 +32,7 @@ async function main(){
    },{enabled:true,now:()=>window.clock,
       load:async()=>{
        window.loads++;
+       if(window.pauseImport) await new Promise(resolve=>window.resumeImport=resolve);
        if(window.flaky && window.loads===1) throw new Error("Fixture first import stalled");
        const recordPlayStart=(slug,options)=>{
         const receipt={slug,options};window.calls.push(receipt);
@@ -45,7 +46,7 @@ async function main(){
        };
        if(window.modern)recordPlayStart.durable=async (slug,options)=>{
          window.calls.push({slug,options});
-         const committed=await new Promise(resolve=>window.finishSharedSave=resolve);
+         const committed=window.pauseImport || await new Promise(resolve=>window.finishSharedSave=resolve);
          if(committed)window.confirmed.push({slug,options});
          return committed;
        };
@@ -68,6 +69,7 @@ async function main(){
    window.acknowledge=!p.has('later');
    window.modern=p.has('modern');
    window.flaky=p.has('flaky');
+   window.pauseImport=p.has('pauseImport');
    window.clock=begin+(p.has('later')?120000:0);
   },{begin});
   async function open(query,settle=true){const page=await context.newPage();await page.goto(origin+'/fixture?'+query);await page.waitForFunction(()=>window.handoff);if(settle)await page.evaluate(()=>window.handoff.flush());return page;}
@@ -127,6 +129,23 @@ async function main(){
   assert.deepEqual(await modern.evaluate(()=>({calls,confirmed,denied})),{calls:[modernReceipt,modernReceipt],confirmed:[modernReceipt],denied:true});
   assert.equal((await stored(modern)).length,0,'a committed shared write permits removing only the old copy');
   await modern.close();
+  // Tab B has already read the backup, but A commits before B acquires
+  // the per-ID lock. The old cached receipt must not be transferred again.
+  const raceId='93f1e99b-1546-4a6f-8870-001123456792';
+  const seedRace=await open('denied&offline');
+  await seedRace.evaluate(async id=>{handoff.record(id);await handoff.flush();},raceId);
+  await seedRace.close();
+  const stale=await open('denied&later&modern&pauseImport',false);
+  await stale.waitForFunction(()=>typeof window.resumeImport==='function');
+  const owner=await open('denied&later&modern',false);
+  await owner.waitForFunction(()=>typeof window.finishSharedSave==='function');
+  await owner.evaluate(async()=>{window.finishSharedSave(true);await handoff.flush();});
+  assert.deepEqual(await owner.evaluate(()=>confirmed),[{slug:'koroshine',options:{id:raceId,mode:'default',startedAt:begin}}]);
+  assert.deepEqual(await stored(owner),[]);
+  await stale.evaluate(async()=>{window.resumeImport();await handoff.flush();});
+  assert.deepEqual(await stale.evaluate(()=>calls),[],'stale tab must not submit the receipt after a different tab commits it');
+  await owner.close();
+  await stale.close();
   const flakyId='93f1e99b-1546-4a6f-8870-001123456791';
   const seeded=await open('denied&offline');
   await seeded.evaluate(async id=>{handoff.record(id);await handoff.flush();},flakyId);
