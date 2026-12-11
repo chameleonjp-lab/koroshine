@@ -101,6 +101,29 @@ async function main(){
     [{slug:'koroshine',options:{id:readId,mode:'default',startedAt:begin}}]);
   await readRetry.close();
 
+  const offlineId='93f1e99b-1546-4a6f-8870-001123456794';
+  const beforeOffline=await open('denied&offline');
+  await beforeOffline.evaluate(async id=>{handoff.record(id);await handoff.flush();},offlineId);
+  await beforeOffline.close();
+  const switching=await open('denied&modern&failBackupScan',false);
+  await switching.waitForFunction(()=>window.backupRetryCallbacks.length===1);
+  await switching.evaluate(async()=>{
+    window.offline=true;
+    const timer=backupRetryCallbacks.shift();
+    window.clock+=timer.ms;
+    window.failBackupScan=0;
+    void timer.fn();
+    await handoff.flush();
+  });
+  assert.deepEqual(await switching.evaluate(()=>({loads,calls,delays:backupRetryCallbacks.map(t=>t.ms)})),
+    {loads:0,calls:[],delays:[]},'a successful local read is not permission to send while offline');
+  await switching.evaluate(()=>{window.offline=false;window.dispatchEvent(new Event('online'));});
+  await switching.waitForFunction(()=>typeof window.finishSharedSave==='function');
+  await switching.evaluate(async()=>{finishSharedSave(true);await handoff.flush();});
+  assert.deepEqual(await switching.evaluate(()=>confirmed),
+    [{slug:'koroshine',options:{id:offlineId,mode:'default',startedAt:begin}}]);
+  await switching.close();
+
   const limitId='93f1e99b-1546-4a6f-8870-001123456798';
   const beforeLimit=await open('denied&offline');
   await beforeLimit.evaluate(async id=>{handoff.record(id);await handoff.flush();},limitId);
