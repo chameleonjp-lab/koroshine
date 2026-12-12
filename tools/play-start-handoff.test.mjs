@@ -70,3 +70,39 @@ test('an old one-argument script receives no UUID-blind call; ID-aware old owner
   ]);
   assert.equal(storage.size,0);
 });
+
+test('the local retry cannot revive a stale same-ID row or issue an offline request',async()=>{
+ for(const conflict of [false,true]){
+  const rows=new Map(), timers=new Map();
+  const at=1796914799000, original=JSON.stringify({startedAt:at,legacyAttempted:false});
+  let allowed=false, time=at, importCount=0;
+  const storage={
+   getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),
+  };
+  const win=Object.assign(new EventTarget(),{
+   navigator:{onLine:false},crypto:{randomUUID:()=>uuid},
+   setTimeout(fn,ms){const id=Symbol();timers.set(id,{fn,ms});return id;},
+   clearTimeout(id){timers.delete(id);},
+  });
+  Object.defineProperty(win,'localStorage',{get(){if(!allowed)throw Error('temporary denial');return storage;}});
+  const client=create(win,{enabled:true,now:()=>time,load:async()=>{importCount++;throw Error('offline');}});
+  client.record(uuid);
+  await client.flush();
+  assert.equal(rows.size,0);
+  assert.equal(timers.size,1);
+  allowed=true;time+=30000;
+  const older=JSON.stringify({startedAt:at-1000,legacyAttempted:true});
+  if(conflict)rows.set(key+uuid,older);
+  const [[handle,retry]]=[...timers];timers.delete(handle);
+  assert.equal(retry.ms,1000);
+  retry.fn();
+  assert.equal(rows.get(key+uuid),conflict?older:original);
+  if(conflict){
+   rows.delete(key+uuid);
+   win.dispatchEvent(new Event('pagehide'));
+   assert.equal(rows.has(key+uuid),false,'a deliberate older receipt must not be recreated');
+  }
+  assert.equal(timers.size,0);
+  assert.equal(importCount,0);
+ }
+});
