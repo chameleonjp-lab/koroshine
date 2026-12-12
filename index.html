@@ -784,11 +784,15 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
   const storeName = 'receipts';
 
   function createPlayStartBackup(host) {
-    let factory;
-    try { factory=host.indexedDB; } catch { return undefined; }
-    if(!factory)return undefined;
+    if (!('indexedDB' in host)) return undefined;
     function open(create){
       return new Promise((resolve,reject)=>{
+        const factory=host.indexedDB;
+        if (!factory) {
+          if (create) reject(Error('start backup unavailable'));
+          else resolve(null);
+          return;
+        }
         const request=factory.open(name);
         let missing=false,blocked=false;
         request.onupgradeneeded=()=>{
@@ -915,6 +919,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
     const memory = new Map();
     const createdHere = new Set();
     const unsavedPrimary = new Set();
+    let storageTimer, storageDelay = 1000;
     const backup = createPlayStartBackup(win);
     const backed = new Map();
     const putting = new Map();
@@ -972,9 +977,62 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
     function retainInBackup(id,receipt) {
       if(!backup||putting.has(id))return;
       const raw=JSON.stringify(receipt);
-      const write=backup.put(id,raw).then(()=>backed.set(id,raw))
-        .catch(()=>report("start_backup_write_failed")).finally(()=>putting.delete(id));
+      const write=backup.put(id,raw).then(()=>{
+        backed.set(id,raw);
+        unsavedPrimary.delete(id);
+      }).catch(()=>report("start_backup_write_failed")).finally(()=>{
+        putting.delete(id);
+        armStorageRecovery();
+      });
       putting.set(id,write);
+    }
+    function armStorageRecovery() {
+      if (!unsavedPrimary.size) {
+        if (storageTimer !== undefined) win.clearTimeout(storageTimer);
+        storageTimer=undefined;
+        storageDelay=1000;
+      } else if (storageTimer === undefined && [...unsavedPrimary].some(id=>!putting.has(id))) {
+        storageTimer=win.setTimeout(()=>{
+          storageTimer=undefined;
+          storageDelay=Math.min(60_000,storageDelay*2);
+          void flush();
+        }, storageDelay);
+      }
+    }
+    function restoreVolatileReceipts(allowBackup=true) {
+      for (const id of unsavedPrimary) {
+        const receipt=memory.get(id);
+        if (!receipt || conflicts.has(id)) {
+          unsavedPrimary.delete(id);
+          continue;
+        }
+        if (backed.has(id)) { unsavedPrimary.delete(id); continue; }
+        if (putting.has(id) && allowBackup) continue;
+        try {
+          const raw=win.localStorage.getItem(keyPrefix+id);
+          let prior;
+          try { prior=readReceipt(raw); }
+          catch {
+            conflicts.add(id);
+            report("invalid_start_retained");
+            unsavedPrimary.delete(id);
+            continue;
+          }
+          if (prior && prior.startedAt!==receipt.startedAt) {
+            conflicts.add(id);
+            report("start_backup_identity_conflict");
+            unsavedPrimary.delete(id);
+            continue;
+          }
+          if (prior) remember(id,prior);
+          if (prior || persist(id,receipt)) {
+            unsavedPrimary.delete(id);
+            continue;
+          }
+        } catch { /* The backup may be available even when LocalStorage is not. */ }
+        if(allowBackup)retainInBackup(id,receipt);
+      }
+      armStorageRecovery();
     }
     function recoverBackup() {
       if(!backup)return Promise.resolve(true);
@@ -1040,6 +1098,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
         if(!persist(id,receipt)){
           unsavedPrimary.add(id);
           retainInBackup(id,receipt);
+          armStorageRecovery();
         }
       }
       void flush();
@@ -1085,6 +1144,8 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
         timer = win.setTimeout(flush, Math.max(1000, retryAt-now()));
     }
     function flush() {
+      if(task)return flushRecovered();
+      restoreVolatileReceipts();
       // A different timestamp for this ID may still be in an unreadable backup.
       if (backup&&!task) return recoverBackup().then(ready=>ready ? flushRecovered() : undefined);
       return flushRecovered();
@@ -1182,6 +1243,7 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
             }
             memory.delete(id);unsavedPrimary.delete(id);
             createdHere.delete(id);
+            armStorageRecovery();
           };
           try {
             if (win.navigator.locks?.request)
@@ -1215,19 +1277,8 @@ function parseLeaderboard(data){if(!Array.isArray(data)||data.some(r=>!r||!Numbe
     win.addEventListener("online", flush);
     win.addEventListener("pageshow", flush);
     win.addEventListener("pagehide", () => {
-      // A just-recovered synchronous store can outlive a closing offline page.
-      // Never recreate a receipt that was already saved or handed off.
-      for(const id of unsavedPrimary){
-        const receipt=memory.get(id);
-        if(!receipt){unsavedPrimary.delete(id);continue;}
-        if(backed.has(id)||conflicts.has(id))continue;
-        try {
-          const raw=win.localStorage.getItem(keyPrefix+id);
-          if(raw===null)persist(id,receipt);
-          else if(readReceipt(raw)?.startedAt===receipt.startedAt)unsavedPrimary.delete(id);
-          else {conflicts.add(id);report("start_backup_identity_conflict");}
-        } catch { report("start_storage_read_failed"); }
-      }
+      // A synchronous best effort can finish even if the browser freezes this page immediately.
+      restoreVolatileReceipts(false);
       void flush();
     });
     win.document?.addEventListener("visibilitychange",()=>{if(win.document.visibilityState==="visible")void flush();});
