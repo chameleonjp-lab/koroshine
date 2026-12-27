@@ -53,7 +53,8 @@ def main():
     args = argparse.ArgumentParser()
     args.add_argument('--out', type=Path)
     options = args.parse_args()
-    html = (ROOT / 'index.html').read_text(encoding='utf-8')
+    html_bytes = (ROOT / 'index.html').read_bytes()
+    html = html_bytes.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
     if '<html' not in html.lower() or '</html>' not in html.lower():
         raise ValueError('index.html is not a complete HTML document')
     queue = (ROOT / "tools/score-queue.cjs").read_text(encoding="utf-8")
@@ -95,6 +96,8 @@ def main():
         shutil.copy2(preview, output / 'assets/social-preview.png')
         if (output / 'assets/social-preview.png').read_bytes() != data:
             raise ValueError('Staged preview bytes differ')
+        if (output / 'index.html').read_bytes() != html_bytes:
+            raise ValueError('Staged HTML differs from verified input')
         (output / '.nojekyll').touch()
     print(f'Validated index.html: {checked} JavaScript blocks; single HTML + fixed PNG public release')
 
